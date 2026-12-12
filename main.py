@@ -1,6 +1,7 @@
 import os
 import logging
 import sqlite3
+import zipfile
 from pathlib import Path
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -13,6 +14,13 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0") or 0)
 DB_PATH = Path(os.getenv("DB_PATH", "users.sqlite3"))
 GENERATOR_PATH = Path(__file__).with_name("local_generator.py")
+REQUIREMENTS_PATH = Path(__file__).with_name("requirements.txt")
+BUNDLE_PATH = Path(__file__).with_name("user_generator_bundle.zip")
+
+def ensure_bundle():
+    with zipfile.ZipFile(BUNDLE_PATH, "w", zipfile.ZIP_DEFLATED) as bundle:
+        bundle.write(GENERATOR_PATH, arcname="local_generator.py")
+        bundle.write(REQUIREMENTS_PATH, arcname="requirements.txt")
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -77,25 +85,29 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
 
     if query.data == "generator":
-        if not GENERATOR_PATH.is_file():
+        if not GENERATOR_PATH.is_file() or not REQUIREMENTS_PATH.is_file():
             await query.message.reply_text(
                 "Generator file is missing from the deployment. "
                 "Ask the bot administrator to redeploy the complete repository."
             )
             return
-        await query.message.reply_document(
-            document=GENERATOR_PATH.open("rb"),
-            filename="local_generator.py",
-            caption=(
-                "Run this file on your own computer. It creates the session locally. "
-                "Never send the resulting session string to anyone."
+        ensure_bundle()
+        with BUNDLE_PATH.open("rb") as package:
+            await query.message.reply_document(
+                document=package,
+                filename="telegram_session_generator.zip",
+                caption=(
+                    "Extract this ZIP on your own trusted device. It contains the local generator "
+                    "and requirements.txt. Your API credentials, OTP, 2FA password and session "
+                    "are never sent to this bot. Saved Messages delivery is optional and requires "
+                    "typing SAVE in the local script."
+                )
             )
-        )
     elif query.data == "help":
         await query.message.reply_text(
-            "1. Download local_generator.py.\n"
-            "2. Install Python 3.10+ on your own device.\n"
-            "3. Install dependencies: pip install -r requirements.txt\n"
+            "1. Download and extract the generator ZIP.\n"
+            "2. Install Python 3.10+ on your own trusted device.\n"
+            "3. In the extracted folder run: pip install -r requirements.txt\n"
             "4. Run: python local_generator.py\n"
             "5. Choose Telethon or Pyrogram and follow the prompts.\n\n"
             "The bot does not receive your login code or session."

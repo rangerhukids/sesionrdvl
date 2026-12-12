@@ -1,0 +1,4 @@
+python-telegram-bot==21.10
+Telethon==1.42.0
+Pyrogram==2.0.106
+TgCrypto==1.2.5
